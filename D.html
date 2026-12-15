@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgriGuard - field monitoring and irrigation demo</title>
+<style>
+  :root {
+    --bg: #f2f0e4;
+    --ink: #1c2a1e;
+    --card: #fffefa;
+    --line: #d9d4bf;
+    --green: #2f6b3a;
+    --amber: #c27a0e;
+    --red: #b3362b;
+    --blue: #2a6f97;
+    --muted: #5d6a5f;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.5 system-ui, sans-serif;
+  }
+
+  header, main, footer {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 0 16px;
+  }
+
+  header {
+    padding-top: 24px;
+  }
+
+  h1 {
+    font: 700 30px/1.15 Georgia, serif;
+    margin: 0 0 4px;
+  }
+
+  h2 {
+    font: 700 19px Georgia, serif;
+    margin: 0 0 10px;
+  }
+
+  .sub {
+    color: var(--muted);
+    margin: 0 0 16px;
+    max-width: 62ch;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin: 16px 0;
+  }
+
+  @media (max-width: 720px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+  }
+
+  label {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 600;
+    margin-top: 12px;
+  }
+
+  label output {
+    font-weight: 700;
+    color: var(--green);
+  }
+
+  input[type=range] {
+    width: 100%;
+    accent-color: var(--green);
+  }
+
+  .presets {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+
+  .presets button {
+    border: 1px solid var(--green);
+    background: #fff;
+    color: var(--green);
+    border-radius: 20px;
+    padding: 6px 12px;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .presets button:hover,
+  .presets button:focus-visible,
+  .presets button[aria-pressed="true"] {
+    background: var(--green);
+    color: #fff;
+    outline: none;
+  }
+
+  .verdict {
+    font: 700 24px Georgia, serif;
+    margin: 0 0 6px;
+  }
+
+  .ok {
+    color: var(--green);
+  }
+
+  .info {
+    color: var(--blue);
+  }
+
+  .warn {
+    color: var(--amber);
+  }
+
+  .bad {
+    color: var(--red);
+  }
+
+  .bar {
+    height: 16px;
+    background: #e7e3d2;
+    border-radius: 8px;
+    overflow: hidden;
+    margin: 8px 0;
+  }
+
+  .bar i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--green);
+    transition: width 0.3s, background 0.3s;
+  }
+
+  ul {
+    margin: 8px 0 0;
+    padding-left: 20px;
+  }
+
+  .note {
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  footer {
+    padding-bottom: 32px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>AgriGuard: field monitoring demo</h1>
+  <p class="sub">Move the sliders to enter field readings. The page decides whether to irrigate and how likely a crop disease outbreak is. This is a simplified interactive version of my Python project.</p>
+</header>
+
+<main>
+  <div class="grid">
+    <section class="card" aria-labelledby="h-in">
+      <h2 id="h-in">Field readings</h2>
+      <div class="presets" role="group" aria-label="Example readings">
+        <button type="button" data-p="dry">Dry hot day</button>
+        <button type="button" data-p="wet">Humid wet night</button>
+        <button type="button" data-p="ok">Balanced day</button>
+        <button type="button" data-p="rising">Increasing temp</button>
+        <button type="button" id="sim-temp" aria-pressed="false">Simulate rising temp</button>
+      </div>
+
+      <label for="moisture">Soil moisture <output id="o-moisture"></output></label>
+      <input id="moisture" type="range" min="0" max="100" value="50">
+
+      <label for="temp">Air temperature <output id="o-temp"></output></label>
+      <input id="temp" type="range" min="5" max="45" value="24">
+
+      <label for="humidity">Air humidity <output id="o-humidity"></output></label>
+      <input id="humidity" type="range" min="10" max="100" value="65">
+
+      <label for="rain">Rain forecast, next 24 hours <output id="o-rain"></output></label>
+      <input id="rain" type="range" min="0" max="30" value="0">
+
+      <label for="wet">Hours leaves stay wet <output id="o-wet"></output></label>
+      <input id="wet" type="range" min="0" max="16" value="3">
+    </section>
+
+    <div style="display:grid;gap:16px;align-content:start">
+      <section class="card" aria-live="polite">
+        <h2>Irrigation decision</h2>
+        <p class="verdict" id="irr-title"></p>
+        <p id="irr-text" style="margin:0"></p>
+      </section>
+
+      <section class="card" aria-live="polite">
+        <h2>Outbreak risk</h2>
+        <p class="verdict" id="risk-title"></p>
+        <div class="bar"><i id="risk-bar"></i></div>
+        <p id="risk-text" style="margin:0"></p>
+        <ul id="risk-reasons"></ul>
+      </section>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2>How the rules work</h2>
+    <ul>
+      <li><b>Irrigation:</b> the target soil moisture is 55%. The shortfall is scaled up when the day is hot, and forecast rain covers part of it. Below 30% the decision is always to irrigate now.</li>
+      <li><b>Outbreak risk:</b> fungal disease spreads in humid air, long leaf wetness, mild temperatures around 23°C, and waterlogged soil. Each factor adds to a score from 0 to 100.</li>
+      <li>The numbers are example thresholds chosen for learning. They are not agronomic advice.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <p class="note">A student project by Chala Tilahun Kebaba. The full Python program is in the same repository.</p>
+</footer>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const units = {
+    moisture: "%",
+    temp: " \u00b0C",
+    humidity: "%",
+    rain: " mm",
+    wet: " h"
+  };
+  const names = Object.keys(units);
+
+  function read() {
+    const r = {};
+    names.forEach(n => {
+      r[n] = +$(n).value;
+    });
+    return r;
+  }
+
+  /* Irrigation rule: compare soil moisture with a target, scale by heat, subtract forecast rain. */
+  function irrigation(r) {
+    const target = 55;
+    const deficit = Math.max(0, target - r.moisture);
+    const heat = 1 + Math.max(0, r.temp - 20) / 40;
+    const need = deficit * 0.4 * heat;
+    const net = Math.max(0, need - r.rain * 0.8);
+
+    if (r.moisture >= target) {
+      return {
+        t: "No irrigation needed",
+        c: "ok",
+        x: "Soil moisture is at or above the 55% target."
+      };
+    }
+    if (net <= 1) {
+      return {
+        t: "Wait for rain",
+        c: "info",
+        x: "The forecast rain should cover the shortfall of about " + need.toFixed(1) + " mm."
+      };
+    }
+    if (r.moisture < 30) {
+      return {
+        t: "Irrigate now",
+        c: "bad",
+        x: "The soil is very dry. Apply about " + net.toFixed(1) + " mm of water today."
+      };
+    }
+    return {
+      t: "Irrigate soon",
+      c: "warn",
+      x: "Apply about " + net.toFixed(1) + " mm of water in the next day."
+    };
+  }
+
+  /* Outbreak rule: four weighted factors that favour fungal disease. */
+  function risk(r) {
+    const h = clamp((r.humidity - 60) / 35);
+    const w = clamp(r.wet / 12);
+    const t = 1 - clamp(Math.abs(r.temp - 23) / 10);
+    const s = clamp((r.moisture - 65) / 30);
+    const score = Math.round(100 * (0.35 * h + 0.3 * w + 0.25 * t + 0.1 * s));
+    const why = [];
+
+    if (h > 0.4) why.push("Humid air (" + r.humidity + "%) helps fungal spores spread.");
+    if (w > 0.4) why.push("Leaves stay wet for " + r.wet + " hours, which lets infection start.");
+    if (t > 0.6) why.push("The temperature is in the range where many leaf diseases grow fastest.");
+    if (s > 0.2) why.push("Waterlogged soil weakens roots and raises risk.");
+    if (!why.length) why.push("No strong risk factor is present right now.");
+
+    const level = score < 30
+      ? ["Low risk", "ok", "Keep monitoring. No action is needed."]
+      : score < 60
+        ? ["Moderate risk", "warn", "Inspect leaves and avoid watering late in the day."]
+        : ["High risk", "bad", "Scout the field today and consider protective treatment on advice from an expert."];
+
+    return { score, why, level };
+  }
+
+  function render() {
+    const r = read();
+
+    names.forEach(n => {
+      $("o-" + n).textContent = r[n] + units[n];
+    });
+
+    const i = irrigation(r);
+    $("irr-title").textContent = i.t;
+    $("irr-title").className = "verdict " + i.c;
+    $("irr-text").textContent = i.x;
+
+    const k = risk(r);
+    $("risk-title").textContent = k.level[0] + " (" + k.score + "/100)";
+    $("risk-title").className = "verdict " + k.level[1];
+    $("risk-text").textContent = k.level[2];
+
+    const bar = $("risk-bar");
+    bar.style.width = k.score + "%";
+    bar.style.background = k.level[1] === "ok"
+      ? "#2f6b3a"
+      : k.level[1] === "warn"
+        ? "#c27a0e"
+        : "#b3362b";
+
+    const list = $("risk-reasons");
+    list.innerHTML = "";
+    k.why.forEach(m => {
+      const li = document.createElement("li");
+      li.textContent = m;
+      list.appendChild(li);
+    });
+  }
+
+  const PRESETS = {
+    dry: { moisture: 25, temp: 34, humidity: 35, rain: 0, wet: 1 },
+    wet: { moisture: 72, temp: 23, humidity: 92, rain: 5, wet: 10 },
+    ok: { moisture: 50, temp: 24, humidity: 65, rain: 0, wet: 3 },
+    rising: { moisture: 42, temp: 29, humidity: 70, rain: 0, wet: 4 }
+  };
+
+  let timer = null;
+  function stopSim() {
+    clearInterval(timer);
+    timer = null;
+    $("sim-temp").setAttribute("aria-pressed", "false");
+    $("sim-temp").textContent = "Simulate rising temp";
+  }
+
+  names.forEach(n => {
+    $(n).addEventListener("input", () => {
+      if (n === "temp") stopSim();
+      render();
+    });
+  });
+
+  document.querySelectorAll(".presets button[data-p]").forEach(b => {
+    b.addEventListener("click", () => {
+      stopSim();
+      const p = PRESETS[b.dataset.p];
+      names.forEach(n => {
+        $(n).value = p[n];
+      });
+      render();
+    });
+  });
+
+  $("sim-temp").addEventListener("click", () => {
+    if (timer) {
+      stopSim();
+      return;
+    }
+    $("sim-temp").setAttribute("aria-pressed", "true");
+    $("sim-temp").textContent = "Stop rising temp";
+    timer = setInterval(() => {
+      const el = $("temp");
+      const next = +el.value + 1;
+      if (next > +el.max) {
+        stopSim();
+        return;
+      }
+      el.value = next;
+      render();
+    }, 800);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
+```[cite: 1]
